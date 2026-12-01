@@ -190,6 +190,10 @@ func (c *Client) Close(id int) error {
 // show live sessions and jump to them.
 func Purpose(alias string) string { return "berth:" + alias }
 
+// MasterPurpose marks the pane that opens a control master for alias. Like
+// SignPurpose it stays out of the "berth:" prefix: it is not a session.
+func MasterPurpose(alias string) string { return "berth-master:" + alias }
+
 func kdlQuote(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
@@ -227,26 +231,37 @@ func (c *Client) OpenTab(alias, command string) error {
 
 // OpenSplit runs command beside the current pane; dir is "cols" or "rows".
 func (c *Client) OpenSplit(alias, command, dir string) error {
-	_, err := c.openHere(alias, command, dir)
+	_, err := c.openHere(alias, command, Purpose(alias), dir)
 	return err
 }
 
 // OpenFloat runs command in a floating pane over the current tab.
 func (c *Client) OpenFloat(alias, command string) error {
-	p, err := c.openHere(alias, command, "cols")
-	if err != nil {
-		return err
-	}
-	_, err = c.Cmd(map[string]any{"cmd": "float", "id": p.ID})
+	_, err := c.openFloat(alias, command, Purpose(alias))
 	return err
 }
 
-func (c *Client) openHere(alias, command, dir string) (Pane, error) {
+// OpenMaster floats a pane that runs command to open alias's control
+// master, and returns it so the caller can tell a closed pane from a wait.
+func (c *Client) OpenMaster(alias, command string) (Pane, error) {
+	return c.openFloat(alias, command, MasterPurpose(alias))
+}
+
+func (c *Client) openFloat(alias, command, purpose string) (Pane, error) {
+	p, err := c.openHere(alias, command, purpose, "cols")
+	if err != nil {
+		return Pane{}, err
+	}
+	_, err = c.Cmd(map[string]any{"cmd": "float", "id": p.ID})
+	return p, err
+}
+
+func (c *Client) openHere(alias, command, purpose, dir string) (Pane, error) {
 	here, err := c.Here()
 	if err != nil {
 		return Pane{}, err
 	}
-	p, err := c.spawn(alias, command, Purpose(alias))
+	p, err := c.spawn(alias, command, purpose)
 	if err != nil {
 		return Pane{}, err
 	}

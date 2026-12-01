@@ -85,6 +85,7 @@ type Model struct {
 	splash     *splash
 	conn       *connect
 	connectOn  string // alias to connect to right away (berth connect <alias>)
+	masterAt   string // with connectOn: open a control master at this socket instead of a shell
 	exitAfter  bool   // quit when that session ends instead of showing the list
 	paneID     int    // the slosh pane to close when that happens
 	signPane   int    // the floating warning sign of the current session, if any
@@ -125,6 +126,17 @@ func (m Model) Connect(alias string) Model {
 	m.splash, m.mode = nil, modeList // straight to the card
 	if m.slosh != nil {
 		m.paneID = m.slosh.OwnPane(slosh.Purpose(alias))
+	}
+	return m
+}
+
+// Master makes the program open a control master for alias at socket and
+// exit once it is up (or the attempt is given up).
+func (m Model) Master(alias, socket string) Model {
+	m.connectOn, m.masterAt, m.exitAfter = alias, socket, true
+	m.splash, m.mode = nil, modeList
+	if m.slosh != nil {
+		m.paneID = m.slosh.OwnPane(slosh.MasterPurpose(alias))
 	}
 	return m
 }
@@ -339,6 +351,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.connectOn != "" && m.conn == nil {
 			alias := m.connectOn
 			m.connectOn = ""
+			if m.masterAt != "" {
+				return m.startMaster(alias, m.masterAt)
+			}
 			return m.startConnect(alias)
 		}
 		return m, nil

@@ -167,18 +167,34 @@ func (h *Host) env() *environment {
 	if h.Wildcard {
 		return nil
 	}
-	if v := envComment(h.Block); v != "" {
+	return blockEnv(h.Block)
+}
+
+func blockEnv(b *sshconf.Block) *environment {
+	if v := envComment(b); v != "" {
 		if e := environments[envNames[v]]; e != nil {
 			return e
 		}
 		return environments[v]
 	}
-	for _, t := range h.Tags {
+	for _, t := range b.Tags() {
 		if e := environments[envNames[strings.ToLower(t)]]; e != nil {
 			return e
 		}
 	}
 	return nil
+}
+
+// EnvName is the environment of a stanza ("prod", "staging", "dev") or "",
+// for the commands that have no list to show it in.
+func EnvName(b *sshconf.Block) string {
+	if b.IsWildcard() {
+		return ""
+	}
+	if e := blockEnv(b); e != nil {
+		return e.Name
+	}
+	return ""
 }
 
 // envOfTag colours a group header when the tag names an environment.

@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/axel-eck/berth/internal/hook"
 	"github.com/axel-eck/berth/internal/probe"
 	"github.com/axel-eck/berth/internal/session"
 	"github.com/axel-eck/berth/internal/sign"
@@ -25,7 +26,7 @@ func main() {
 	cfg := flag.String("config", sshconf.DefaultPath(), "ssh config file to manage")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: berth [-config FILE] [ls | connect ALIAS | sign]\n\n  ls              print the host aliases, one per line\n  connect ALIAS   open one session and exit when it ends\n  sign            the rotating warning sign (used by berth itself)\n\n")
+		fmt.Fprintf(os.Stderr, "usage: berth [-config FILE] [ls [-l] | connect ALIAS | master ALIAS | exec ALIAS [--] COMMAND... | hook | sign]\n\n  ls              print the host aliases, one per line (-l: environment, tags, control socket)\n  connect ALIAS   open one session and exit when it ends\n  master ALIAS    open a control master and exit once it is up\n  exec ALIAS CMD  run one command over the host's control master, no terminal needed\n  hook            the Claude Code PreToolUse hook: reads the call on stdin\n  sign            the rotating warning sign (used by berth itself)\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -33,18 +34,8 @@ func main() {
 		fmt.Println("berth", version)
 		return
 	}
-	if flag.Arg(0) == "ls" {
-		f, err := sshconf.Load(*cfg)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		for _, b := range f.Hosts() {
-			if a := b.Alias(); a != "" {
-				fmt.Println(a)
-			}
-		}
-		return
+	if flag.Arg(0) == "hook" {
+		os.Exit(hook.Run(os.Stdin, os.Stdout, *cfg))
 	}
 
 	// Pin ssh to the one on this shell's PATH; spawned panes inherit it
@@ -64,8 +55,15 @@ func main() {
 	}
 	sshconf.Validate = probe.CheckConfig
 
-	if flag.Arg(0) == "sign" {
+	switch flag.Arg(0) {
+	case "ls":
+		os.Exit(runLs(*cfg, flag.Arg(1) == "-l"))
+	case "sign":
 		os.Exit(runSign(flag.Args()[1:]))
+	case "exec":
+		os.Exit(runExec(*cfg, flag.Args()[1:]))
+	case "guard":
+		os.Exit(runGuard(flag.Args()[1:], probe.TokenPresent))
 	}
 
 	sl := slosh.Detect()
@@ -83,10 +81,21 @@ func main() {
 		}
 		model = model.Connect(flag.Arg(1))
 	}
+	masterOf := ""
+	if flag.Arg(0) == "master" {
+		if masterOf = flag.Arg(1); masterOf == "" {
+			flag.Usage()
+			os.Exit(2)
+		}
+		model = model.Master(masterOf, probe.DefaultSocket(masterOf))
+	}
 	final, err := tea.NewProgram(model).Run()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if masterOf != "" && probe.SocketUp(masterOf, probe.DefaultSocket(masterOf)) {
+		startGuard(masterOf, probe.DefaultSocket(masterOf))
 	}
 	if m, ok := final.(ui.Model); ok {
 		if m.Summary() != "" {

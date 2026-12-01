@@ -97,6 +97,26 @@ func SocketUp(alias, path string) bool {
 	return exec.Command(SSH, Args("-S", path, "-O", "check", "--", alias)...).Run() == nil
 }
 
+// OwnMasterUp says whether the host's own ControlPath (a ControlMaster
+// stanza in the config) has a live master. ssh refuses -O without a
+// ControlPath, which reads as "no". No network.
+func OwnMasterUp(alias string) bool {
+	return exec.Command(SSH, Args("-O", "check", "--", alias)...).Run() == nil
+}
+
+// RideArgs are the ssh arguments that run a command over a live master
+// for alias without ever prompting, or nil when there is none to ride:
+// berth's own socket first, then the host's ControlPath.
+func RideArgs(alias string) []string {
+	if path := DefaultSocket(alias); SocketUp(alias, path) {
+		return Args("-S", path, "-o", "BatchMode=yes", "--", alias)
+	}
+	if OwnMasterUp(alias) {
+		return Args("-o", "BatchMode=yes", "--", alias)
+	}
+	return nil
+}
+
 // SocketClose asks the master behind path to exit.
 func SocketClose(alias, path string) error {
 	out, err := exec.Command(SSH, Args("-S", path, "-O", "exit", "--", alias)...).CombinedOutput()
