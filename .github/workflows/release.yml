@@ -35,5 +35,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/*.tar.gz dist/checksums.txt \
-            --title "berth ${GITHUB_REF_NAME}" --generate-notes
+          # A release drafted on github.com creates the tag and the release
+          # at once: this run then only has the archives to add.
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/*.tar.gz dist/checksums.txt --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/*.tar.gz dist/checksums.txt \
+              --title "berth ${GITHUB_REF_NAME}" --generate-notes
+          fi
