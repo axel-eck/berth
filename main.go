@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/axel-eck/berth/internal/hook"
 	"github.com/axel-eck/berth/internal/probe"
 	"github.com/axel-eck/berth/internal/session"
 	"github.com/axel-eck/berth/internal/sign"
@@ -25,13 +26,16 @@ func main() {
 	cfg := flag.String("config", sshconf.DefaultPath(), "ssh config file to manage")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: berth [-config FILE] [ls [-l] | connect ALIAS | master ALIAS | exec ALIAS [--] COMMAND... | sign]\n\n  ls              print the host aliases, one per line (-l: environment, tags, control socket)\n  connect ALIAS   open one session and exit when it ends\n  master ALIAS    open a control master and exit once it is up\n  exec ALIAS CMD  run one command over the host's control master, no terminal needed\n  sign            the rotating warning sign (used by berth itself)\n\n")
+		fmt.Fprintf(os.Stderr, "usage: berth [-config FILE] [ls [-l] | connect ALIAS | master ALIAS | exec ALIAS [--] COMMAND... | hook | sign]\n\n  ls              print the host aliases, one per line (-l: environment, tags, control socket)\n  connect ALIAS   open one session and exit when it ends\n  master ALIAS    open a control master and exit once it is up\n  exec ALIAS CMD  run one command over the host's control master, no terminal needed\n  hook            the Claude Code PreToolUse hook: reads the call on stdin\n  sign            the rotating warning sign (used by berth itself)\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("berth", version)
 		return
+	}
+	if flag.Arg(0) == "hook" {
+		os.Exit(hook.Run(os.Stdin, os.Stdout, *cfg))
 	}
 
 	// Pin ssh to the one on this shell's PATH; spawned panes inherit it
