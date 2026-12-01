@@ -247,6 +247,39 @@ func (c *Client) OpenMaster(alias, command string) (Pane, error) {
 	return c.openFloat(alias, command, MasterPurpose(alias))
 }
 
+// DialogPurpose marks a float that asks the person one question.
+const DialogPurpose = "berth-dialog"
+
+// OpenDialog floats a w×h pane running command in the middle of the tab
+// the person is looking at, and gives it the focus.
+func (c *Client) OpenDialog(name, command string, w, h int) (Pane, error) {
+	p, err := c.openHere(name, command, DialogPurpose, "cols")
+	if err != nil {
+		return Pane{}, err
+	}
+	req := map[string]any{"cmd": "float", "id": p.ID}
+	// Centre on the tab's tiled panes, which the new pane is still one of.
+	right, bottom := 0, 0
+	if moved, ok := c.PaneByID(p.ID); ok {
+		panes, _ := c.Panes()
+		for _, o := range panes {
+			if o.TabID == moved.TabID && !o.Floating {
+				right, bottom = max(right, o.X+o.W), max(bottom, o.Y+o.H)
+			}
+		}
+	}
+	if right > 0 && bottom > 0 {
+		w, h = min(w, right-2), min(h, bottom-2)
+		req["x"], req["y"], req["w"], req["h"] = (right-w)/2, (bottom-h)/2, w, h
+	}
+	if _, err := c.Cmd(req); err != nil {
+		c.Close(p.ID)
+		return Pane{}, err
+	}
+	c.Cmd(map[string]any{"cmd": "focus", "id": p.ID})
+	return p, nil
+}
+
 func (c *Client) openFloat(alias, command, purpose string) (Pane, error) {
 	p, err := c.openHere(alias, command, purpose, "cols")
 	if err != nil {

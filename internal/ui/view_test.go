@@ -457,3 +457,59 @@ func TestMasterCommandIsItsOwnSubcommand(t *testing.T) {
 		t.Errorf("a master pane should run berth master:\n%s", got)
 	}
 }
+
+func TestConfirmCardOpensOnNoAndNeedsAMoveForYes(t *testing.T) {
+	size := func(c Confirm) Confirm {
+		next, _ := c.Update(tea.WindowSizeMsg{Width: 72, Height: 13})
+		return next.(Confirm)
+	}
+	key := func(c Confirm, k string) (Confirm, bool) {
+		msg := tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
+		switch k {
+		case "enter":
+			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+		case "right":
+			msg = tea.KeyPressMsg{Code: tea.KeyRight}
+		}
+		next, cmd := c.Update(msg)
+		return next.(Confirm), cmd != nil
+	}
+	fresh := func() Confirm {
+		c := size(NewConfirm(DefaultPalette(true), "Claude", "db-1", "prod", "berth exec db-1 -- systemctl restart app"))
+		next, _ := c.Update(confirmArmedMsg{})
+		return next.(Confirm)
+	}
+
+	c := size(NewConfirm(DefaultPalette(true), "Claude", "db-1", "prod", "berth exec db-1 -- uptime"))
+	if c, quit := key(c, "enter"); quit || c.Allowed() {
+		t.Fatal("keys typed before the card settles must not answer it")
+	}
+	view := ansi.Strip(fresh().View().Content)
+	for _, want := range []string{"PROD · db-1", "Claude asks to run a command on db-1", "tagged prod", "systemctl restart app", "No", "Yes"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the card lacks %q:\n%s", want, view)
+		}
+	}
+	for i, l := range strings.Split(view, "\n") {
+		if w := lipgloss.Width(l); w != 72 {
+			t.Errorf("line %d is %d wide, want 72: %q", i, w, l)
+		}
+	}
+	if c, quit := key(fresh(), "enter"); !quit || c.Allowed() {
+		t.Error("enter on a fresh card is a no")
+	}
+	if c, quit := key(fresh(), "y"); quit || c.Allowed() {
+		t.Error("no single key may mean yes")
+	}
+	c, _ = key(fresh(), "right")
+	if c, quit := key(c, "enter"); !quit || !c.Allowed() {
+		t.Error("moving to Yes then enter allows")
+	}
+	c, _ = key(fresh(), "right")
+	if c, quit := key(c, "n"); !quit || c.Allowed() {
+		t.Error("n refuses wherever the selection is")
+	}
+	if view := ansi.Strip(size(NewConfirm(DefaultPalette(true), "Claude", "", "", "berth exec $h -- uptime")).View().Content); !strings.Contains(view, "may be production") {
+		t.Errorf("an unreadable host should say it may be production:\n%s", view)
+	}
+}

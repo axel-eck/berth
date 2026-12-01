@@ -80,10 +80,11 @@ func TestCheck(t *testing.T) {
 func TestRunReadsTheConfigAndSpeaksTheHookProtocol(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config")
 	os.WriteFile(cfg, []byte("Host db-1\n    # tags: prod\n    HostName 203.0.113.11\n\nHost nas\n    HostName 192.168.1.20\n"), 0o600)
+	var prompt Prompter
 	run := func(tool, command string) string {
 		in, _ := json.Marshal(map[string]any{"tool_name": tool, "tool_input": map[string]string{"command": command}})
 		var out bytes.Buffer
-		if code := Run(bytes.NewReader(in), &out, cfg); code != 0 {
+		if code := Run(bytes.NewReader(in), &out, cfg, prompt); code != 0 {
 			t.Fatalf("%q: exit %d, a hook must not fail the call", command, code)
 		}
 		return out.String()
@@ -109,6 +110,20 @@ func TestRunReadsTheConfigAndSpeaksTheHookProtocol(t *testing.T) {
 	}
 	if got := decision(run("Bash", "berth exec db-1 -- uptime")); got != ask {
 		t.Errorf("prod host: %q, want ask", got)
+	}
+	// With a screen of berth's own, the question never reaches Claude Code.
+	var asked Verdict
+	prompt = func(v Verdict, command string) Answer { asked = v; return Yes }
+	if out := run("Bash", "berth exec db-1 -- uptime"); out != "" || asked.Alias != "db-1" || asked.Env != "prod" {
+		t.Errorf("a yes in berth should pass in silence, got %q after asking %+v", out, asked)
+	}
+	prompt = func(Verdict, string) Answer { return No }
+	if out := run("Bash", "berth exec db-1 -- uptime"); decision(out) != deny || !strings.Contains(out, "refused") {
+		t.Errorf("a no in berth should deny and say who refused, got %q", out)
+	}
+	prompt = func(Verdict, string) Answer { return Unavailable }
+	if got := decision(run("Bash", "berth exec db-1 -- uptime")); got != ask {
+		t.Errorf("with nowhere to ask, Claude Code's prompt is the fallback: %q", got)
 	}
 	out := run("Bash", "ssh nas uptime")
 	if got := decision(out); got != deny || !strings.Contains(out, "berth exec") {

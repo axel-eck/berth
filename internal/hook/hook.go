@@ -24,7 +24,23 @@ import (
 type Verdict struct {
 	Decision string // "", "ask" or "deny"
 	Reason   string
+	// For an ask: the host in question and its environment. Both empty
+	// when the host cannot be read off the line.
+	Alias, Env string
 }
+
+// Answer is what the person said to an ask.
+type Answer int
+
+const (
+	Unavailable Answer = iota // there was nowhere to put the question
+	Yes
+	No
+)
+
+// Prompter puts an ask to the person on berth's own screen. command is
+// the whole line the agent wants to run.
+type Prompter func(v Verdict, command string) Answer
 
 const (
 	ask  = "ask"
@@ -36,8 +52,10 @@ const denySSH = "Direct ssh is off here: every remote command goes through berth
 	"For files, `rsync -e 'berth exec' <src> <alias>:<dst>`, or pipe through `berth exec <alias> -- 'cat > <path>'`."
 
 // Run answers one PreToolUse call read from in. cfg is the ssh config that
-// names the hosts. Always 0: a hook that fails must not block the session.
-func Run(in io.Reader, out io.Writer, cfg string) int {
+// names the hosts. An ask goes to prompt first; only when that has nowhere
+// to show it (nil, or Unavailable) is it left to Claude Code's own prompt.
+// Always 0: a hook that fails must not block the session.
+func Run(in io.Reader, out io.Writer, cfg string, prompt Prompter) int {
 	var call struct {
 		ToolName  string `json:"tool_name"`
 		ToolInput struct {
@@ -48,6 +66,14 @@ func Run(in io.Reader, out io.Writer, cfg string) int {
 		return 0
 	}
 	v := Check(call.ToolInput.Command, configEnvs(cfg))
+	if v.Decision == ask && prompt != nil {
+		switch prompt(v, call.ToolInput.Command) {
+		case Yes:
+			return 0
+		case No:
+			v = Verdict{Decision: deny, Reason: refused(v.Alias)}
+		}
+	}
 	if v.Decision == "" {
 		return 0
 	}
@@ -59,6 +85,15 @@ func Run(in io.Reader, out io.Writer, cfg string) int {
 		"permissionDecisionReason": v.Reason,
 	}})
 	return 0
+}
+
+func refused(alias string) string {
+	host := "this host"
+	if alias != "" {
+		host = alias
+	}
+	return "The user was asked in berth and refused this command on " + host + ". " +
+		"Do not retry it or reach the host another way: ask them what they want instead."
 }
 
 // EnvOf names the environment of a host alias in the given config file
@@ -144,7 +179,7 @@ func checkNamed(name string, args []string, envOf EnvOf) Verdict {
 		if name == "ssh" && len(args) > 0 && (args[0] == "-V" || args[0] == "-G" || args[0] == "-Q") {
 			return Verdict{} // asks ssh about itself or the config: no connection
 		}
-		return Verdict{deny, denySSH}
+		return Verdict{Decision: deny, Reason: denySSH}
 	case name == "rsync":
 		return checkRsync(args, envOf)
 	case name == "berth":
@@ -199,10 +234,10 @@ func checkBerth(args []string, envOf EnvOf) Verdict {
 // line, to the user. An alias no stanza has is berth's to refuse.
 func checkHost(cfg, alias string, envOf EnvOf) Verdict {
 	if alias == "" || dynamicRe.MatchString(alias) || dynamicRe.MatchString(cfg) {
-		return Verdict{ask, "berth cannot tell from this command which host it runs on, so it may be production"}
+		return Verdict{Decision: ask, Reason: "berth cannot tell from this command which host it runs on, so it may be production"}
 	}
 	if env, _ := envOf(cfg, alias); env == "prod" {
-		return Verdict{ask, "PROD · " + alias + ": this runs on a production host"}
+		return Verdict{Decision: ask, Reason: "PROD · " + alias + ": this runs on a production host", Alias: alias, Env: env}
 	}
 	return Verdict{}
 }
@@ -235,11 +270,11 @@ func checkRsync(args []string, envOf EnvOf) Verdict {
 	}
 	shell := strings.Fields(rsh)
 	if len(shell) == 0 || filepath.Base(shell[0]) != "berth" {
-		return Verdict{deny, denySSH}
+		return Verdict{Decision: deny, Reason: denySSH}
 	}
 	cfg, _, ok := berthExec(shell[1:])
 	if !ok {
-		return Verdict{deny, denySSH}
+		return Verdict{Decision: deny, Reason: denySSH}
 	}
 	for _, h := range hosts {
 		if v := checkHost(cfg, h, envOf); v.Decision != "" {
