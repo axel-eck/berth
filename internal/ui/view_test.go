@@ -426,3 +426,34 @@ func TestAuthSummaryTrustsIdentitiesOnlyOverTheAgent(t *testing.T) {
 		t.Errorf("authSummary = %q, want 1Password with the key as fallback", got)
 	}
 }
+
+func TestMasterRunQuitsOnceTheSocketIsUp(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config")
+	os.WriteFile(path, []byte(fixture), 0o600)
+	m := New(path, nil, DefaultPalette(true), true).Master("pve", "/tmp/ssh-pve")
+	if m.mode != modeList || !m.exitAfter {
+		t.Fatal("berth master should skip the splash and exit when done")
+	}
+	next, _ := m.Update(loadCmd(path)())
+	next, _ = next.(Model).Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	m = next.(Model)
+	if m.conn == nil || !m.conn.master || m.conn.socket != "/tmp/ssh-pve" {
+		t.Fatal("berth master should go straight to the master card")
+	}
+	next, cmd := m.updateConnect(sessionEventMsg{session.Event{Kind: session.EvExit, Code: 0}})
+	if cmd == nil {
+		t.Fatal("the socket being up should end a berth master run")
+	}
+	if _, quit := cmd().(tea.QuitMsg); !quit {
+		t.Fatal("the socket being up should quit, not show the list")
+	}
+	if s := next.(Model).Summary(); !strings.Contains(s, "/tmp/ssh-pve") {
+		t.Errorf("the summary should name the socket, got %q", s)
+	}
+}
+
+func TestMasterCommandIsItsOwnSubcommand(t *testing.T) {
+	if got := MasterCommand("pve"); !strings.Contains(got, "' master 'pve'") {
+		t.Errorf("a master pane should run berth master:\n%s", got)
+	}
+}

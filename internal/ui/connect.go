@@ -427,6 +427,10 @@ func (m Model) updateConnect(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if c.master && msg.ev.Err == nil {
 				// ssh authenticated and forked: the socket is up.
 				m.sockets[c.alias] = c.socket
+				if m.exitAfter {
+					m.summary = fmt.Sprintf("berth: %s · socket up at %s", c.alias, c.socket)
+					return m, tea.Quit
+				}
 				m.conn = nil
 				m.mode = modeList
 				return m, tea.Batch(
@@ -657,7 +661,13 @@ func shqAll(args []string) string {
 // so the pane gets the same connection screen and `r` reruns it, with the
 // launching shell's PATH, ssh and agent socket carried over, since a pane
 // slosh creates starts from a bare environment.
-func spawnCommand(alias string) string {
+func spawnCommand(alias string) string { return spawnLine("connect", alias) }
+
+// MasterCommand is the shell line for a pane that opens a control master
+// for alias at berth's default socket, then closes.
+func MasterCommand(alias string) string { return spawnLine("master", alias) }
+
+func spawnLine(sub, alias string) string {
 	env := []string{"env", "PATH=" + shq(os.Getenv("PATH")), "BERTH_SSH=" + shq(session.SSH)}
 	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
 		env = append(env, "SSH_AUTH_SOCK="+shq(sock))
@@ -666,7 +676,7 @@ func spawnCommand(alias string) string {
 	if session.ConfigFile != "" {
 		cfg = "-config " + shq(session.ConfigFile) + " "
 	}
-	return strings.Join(env, " ") + " " + shq(berthExecutable()) + " " + cfg + "connect " + shq(alias)
+	return strings.Join(env, " ") + " " + shq(berthExecutable()) + " " + cfg + sub + " " + shq(alias)
 }
 
 type socketMsg struct {

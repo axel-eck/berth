@@ -107,6 +107,9 @@ complete client, it just loses the pane spawning and theme sync.
 berth                    # the host list
 berth connect <alias>    # one session, then exit (what spawned panes run)
 berth ls                 # aliases, one per line, for scripts and fzf
+berth ls -l              # alias, environment, tags, socket-up or no-socket
+berth master <alias>     # open a control master through the connection screen, then exit
+berth exec <alias> -- <command>   # one command over the control master, no terminal needed
 berth -config FILE       # another ssh_config, used for listing and connecting (-F)
 ```
 
@@ -213,6 +216,27 @@ agent to ride the connection without authenticating again, and `X` closes
 the master (`-O exit`). Berth's default socket path is probed at start, so a
 master left by an earlier run is picked up.
 
+### Scripts and agents: `berth exec`
+
+`berth exec <alias> -- <command>` runs one command on a host for a caller
+that has no terminal to touch a key or type a PIN on. It never
+authenticates: it rides a control master, berth's own socket or the
+host's `ControlPath`, with `BatchMode` on. stdin, stdout and the exit
+status are the remote command's; 255 is berth or ssh failing.
+
+With no master up, inside slosh it floats `berth master <alias>` over the
+current tab, waits up to five minutes for you to answer the connection
+screen, then runs the command. Outside slosh it fails and says what to
+run. Only aliases the config names are accepted, and a host with an
+environment is announced on stderr (`berth: PROD · db-1`).
+
+It is an ssh for rsync too: `rsync -a -e 'berth exec' ./dist/ web-1:/srv/www/`.
+
+A master opened by `berth master` leaves a small `berth guard` process
+behind, which does what the host list does while it is open: the key
+going away closes the socket. A master opened with `M` is only watched
+while that berth is running.
+
 ### Environments: never mistake prod for staging
 
 A host whose tags include `prod`, `staging` or `dev` (or their usual
@@ -266,6 +290,8 @@ were *given* `berth connect <alias>` as their command, carrying the purpose
 - `fido2-token -L` or `ykman list`, before connecting to a host that has a
   FIDO key, and once a second during a production session or while control
   sockets are open, to see whether the key is still plugged in.
+- `ssh -O check` on a host's control sockets, for `berth exec` and
+  `berth ls -l`. No network.
 - `chezmoi re-add` on the config, only if chezmoi already manages it.
 
 ## License
