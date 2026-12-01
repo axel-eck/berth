@@ -1,0 +1,12 @@
+{
+  "name": "berth",
+  "description": "berth for Claude Code: ssh through berth, never around it",
+  "owner": { "name": "axel-eck" },
+  "plugins": [
+    {
+      "name": "berth",
+      "source": "./plugin",
+      "description": "Remote commands go through berth exec; direct ssh is refused and production hosts ask first"
+    }
+  ]
+}

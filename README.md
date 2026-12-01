@@ -237,6 +237,26 @@ behind, which does what the host list does while it is open: the key
 going away closes the socket. A master opened with `M` is only watched
 while that berth is running.
 
+### Claude Code
+
+The repository is also a Claude Code plugin marketplace. The plugin
+teaches Claude to reach hosts through `berth exec`, and its hook holds it
+to that:
+
+```
+/plugin install berth --marketplace axel-eck/berth
+```
+
+- `ssh`, `scp`, `sftp` and rsync-over-ssh called directly are refused,
+  with a pointer to `berth exec`. `git` over ssh is left alone.
+- `berth exec` on a production host asks you first, every time. So does
+  one whose host cannot be read off the command (a variable, a loop).
+
+The hook is `berth hook`, so `berth` has to be on your `PATH`. It reads the
+command line Claude is about to run; ssh reached through a script or a
+Makefile is not seen. It keeps an agent that means well on the path, it
+is not a sandbox.
+
 ### Environments: never mistake prod for staging
 
 A host whose tags include `prod`, `staging` or `dev` (or their usual
