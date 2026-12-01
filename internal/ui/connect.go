@@ -667,7 +667,17 @@ func spawnCommand(alias string) string { return spawnLine("connect", alias) }
 // for alias at berth's default socket, then closes.
 func MasterCommand(alias string) string { return spawnLine("master", alias) }
 
-func spawnLine(sub, alias string) string {
+func spawnLine(sub, alias string) string { return spawnPrefix() + sub + " " + shq(alias) }
+
+// ConfirmCommand is the shell line for a pane that puts who's request to
+// run command on alias to the person, and writes the answer to out.
+func ConfirmCommand(who, alias, env, out, command string) string {
+	return spawnPrefix() + "confirm " + shqAll([]string{"-who", who, "-alias", alias, "-env", env, "-out", out, "--", command})
+}
+
+// spawnPrefix is berth itself with the launching shell's environment, up
+// to where the subcommand goes.
+func spawnPrefix() string {
 	env := []string{"env", "PATH=" + shq(os.Getenv("PATH")), "BERTH_SSH=" + shq(session.SSH)}
 	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
 		env = append(env, "SSH_AUTH_SOCK="+shq(sock))
@@ -676,7 +686,7 @@ func spawnLine(sub, alias string) string {
 	if session.ConfigFile != "" {
 		cfg = "-config " + shq(session.ConfigFile) + " "
 	}
-	return strings.Join(env, " ") + " " + shq(berthExecutable()) + " " + cfg + sub + " " + shq(alias)
+	return strings.Join(env, " ") + " " + shq(berthExecutable()) + " " + cfg
 }
 
 type socketMsg struct {

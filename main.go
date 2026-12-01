@@ -35,7 +35,7 @@ func main() {
 		return
 	}
 	if flag.Arg(0) == "hook" {
-		os.Exit(hook.Run(os.Stdin, os.Stdout, *cfg))
+		os.Exit(hook.Run(os.Stdin, os.Stdout, *cfg, promptInFloat))
 	}
 
 	// Pin ssh to the one on this shell's PATH; spawned panes inherit it
@@ -62,6 +62,8 @@ func main() {
 		os.Exit(runSign(flag.Args()[1:]))
 	case "exec":
 		os.Exit(runExec(*cfg, flag.Args()[1:]))
+	case "confirm":
+		os.Exit(runConfirm(flag.Args()[1:]))
 	case "guard":
 		os.Exit(runGuard(flag.Args()[1:], probe.TokenPresent))
 	}

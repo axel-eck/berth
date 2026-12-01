@@ -251,11 +251,18 @@ to that:
   with a pointer to `berth exec`. `git` over ssh is left alone.
 - `berth exec` on a production host asks you first, every time. So does
   one whose host cannot be read off the command (a variable, a loop).
+  Inside slosh the question is berth's own card, floated in the middle
+  of the tab you are looking at: who asks, which host, the whole command
+  line. It opens on `No`, and since it takes the focus from whatever you
+  were typing, no single key means yes: move to `Yes`, then `enter`.
+  Left unanswered for four minutes, or closed, it is a no. Outside slosh
+  the question falls back to Claude Code's permission prompt.
 
 The hook is `berth hook`, so `berth` has to be on your `PATH`. It reads the
 command line Claude is about to run; ssh reached through a script or a
-Makefile is not seen. It keeps an agent that means well on the path, it
-is not a sandbox.
+Makefile is not seen, and the card lives in a slosh pane, which anything
+holding slosh's control socket can type into. It keeps an agent that
+means well on the path, it is not a sandbox.
 
 ### Environments: never mistake prod for staging
 

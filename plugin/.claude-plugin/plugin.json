@@ -1,6 +1,6 @@
 {
   "name": "berth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Remote commands go through berth exec; direct ssh is refused and production hosts ask first",
   "author": { "name": "axel-eck" },
   "repository": "https://github.com/axel-eck/berth",
