@@ -339,10 +339,28 @@ func (m Model) launch(opts session.Options) (Model, tea.Cmd) {
 	c.seq++
 	c.waiting = false
 	c.resetSteps()
-	if h := m.byAlias(c.alias); h != nil && len(h.securityKeyNames()) > 0 && probe.TokenCheckable() {
+	if len(m.keyNames(c.alias)) > 0 && probe.TokenCheckable() {
 		return m, tea.Batch(tokenCheckCmd(c.seq, 0), spinCmd())
 	}
 	return m.startSSH(true)
+}
+
+// resolve is probe.Resolve, a variable so tests need no ssh.
+var resolve = probe.Resolve
+
+// keyNames are the FIDO keys ssh will offer for alias. The list resolves
+// its hosts in the background, and a card opened by `berth connect` or
+// `berth master` is up before that answer: ssh is then asked on the spot,
+// rather than reading "not resolved yet" as "no key".
+func (m Model) keyNames(alias string) []string {
+	if h := m.byAlias(alias); h != nil && h.Eff != nil {
+		return h.securityKeyNames()
+	}
+	eff, err := resolve(alias)
+	if err != nil {
+		return nil
+	}
+	return (&Host{Eff: eff}).securityKeyNames()
 }
 
 // startSSH runs ssh. spin starts the spinner, which a launch that waited
@@ -369,10 +387,7 @@ func (m Model) askForToken() (Model, tea.Cmd) {
 	if !c.waiting {
 		c.waiting = true
 		c.steps[session.StepConnect].state = stepPending
-		keys := ""
-		if h := m.byAlias(c.alias); h != nil {
-			keys = strings.Join(h.securityKeyNames(), ", ")
-		}
+		keys := strings.Join(m.keyNames(c.alias), ", ")
 		c.steps[session.StepAuth] = stepView{state: stepActive, text: "plug in your YubiKey", detail: keys, attn: true}
 	}
 	return m, tokenCheckCmd(c.seq, 700*time.Millisecond)

@@ -84,6 +84,7 @@ type Model struct {
 	saving     bool // a save is in flight: block edits until the reload lands
 	splash     *splash
 	conn       *connect
+	loaded     bool   // the config has been read (or failed to) at least once
 	connectOn  string // alias to connect to right away (berth connect <alias>)
 	masterAt   string // with connectOn: open a control master at this socket instead of a shell
 	exitAfter  bool   // quit when that session ends instead of showing the list
@@ -348,15 +349,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.clamp()
-		if m.connectOn != "" && m.conn == nil {
-			alias := m.connectOn
-			m.connectOn = ""
-			if m.masterAt != "" {
-				return m.startMaster(alias, m.masterAt)
-			}
-			return m.startConnect(alias)
-		}
-		return m, nil
+		return m.autoStart()
 	case socketMsg:
 		if msg.up {
 			m.sockets[msg.alias] = msg.path
@@ -517,10 +510,27 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// autoStart opens what `berth connect` or `berth master` was run for, once
+// there is a size to draw at and the config has been read: whether to wait
+// for a security key, and whether the host is production, come from it.
+func (m Model) autoStart() (Model, tea.Cmd) {
+	if m.connectOn == "" || m.conn != nil || m.width == 0 || !m.loaded {
+		return m, nil
+	}
+	alias := m.connectOn
+	m.connectOn = ""
+	if m.masterAt != "" {
+		return m.startMaster(alias, m.masterAt)
+	}
+	return m.startConnect(alias)
+}
+
 func (m Model) onLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
+	m.loaded = true
 	if msg.err != nil {
 		m.loadErr = msg.err.Error()
-		return m, nil
+		// ssh gets to say what is wrong with the file.
+		return m.autoStart()
 	}
 	m.loadErr = ""
 	// Keep what was learned about hosts that are still there.
@@ -575,7 +585,8 @@ func (m Model) onLoaded(msg loadedMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	m.clamp()
-	return m, tea.Batch(cmds...)
+	m, start := m.autoStart()
+	return m, tea.Batch(append(cmds, start)...)
 }
 
 // ---- keys ----
