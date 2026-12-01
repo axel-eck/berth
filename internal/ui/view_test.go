@@ -513,3 +513,36 @@ func TestConfirmCardOpensOnNoAndNeedsAMoveForYes(t *testing.T) {
 		t.Errorf("an unreadable host should say it may be production:\n%s", view)
 	}
 }
+
+// `berth connect` and `berth master` open their card as soon as they can,
+// which used to be before the host was known: no key check, no prod guard.
+func TestDirectStartKnowsTheHostBeforeItLaunches(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config")
+	os.WriteFile(path, []byte(fixture), 0o600)
+	sk := filepath.Join(dir, "id_ed25519_sk")
+	os.WriteFile(sk, nil, 0o600)
+	old := resolve
+	resolve = func(string) (probe.Effective, error) {
+		return probe.Effective{"identityfile": {sk, filepath.Join(dir, "id_missing_sk")}}, nil
+	}
+	t.Cleanup(func() { resolve = old })
+
+	m := New(path, nil, DefaultPalette(true), true).Master("pve", filepath.Join(dir, "sock"))
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
+	m = next.(Model)
+	if m.conn != nil {
+		t.Fatal("the card must not launch before the config is read")
+	}
+	if got := m.keyNames("pve"); len(got) != 1 || got[0] != "id_ed25519_sk" {
+		t.Fatalf("an unresolved host should be asked about on the spot, got %v", got)
+	}
+	next, _ = m.Update(loadCmd(path)())
+	m = next.(Model)
+	if m.conn == nil || !m.conn.master {
+		t.Fatal("the card should launch once the config is read")
+	}
+	if h := m.byAlias("pve"); h == nil || h.Eff != nil {
+		t.Fatal("the test means to launch with the host known but not yet resolved")
+	}
+}
