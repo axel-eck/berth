@@ -64,6 +64,25 @@ berth exec <alias> -- 'cat > /tmp/patch.diff' < patch.diff
 Leave the user out of the rsync remote (`<alias>:path`, not
 `user@<alias>:path`): the config already names it.
 
+## Secrets
+
+When a file on a host needs a token, password or key that only the user
+has, do not ask them to paste it in the chat: have berth ask them.
+
+```sh
+berth secret -note 'what it is, where they find it' <alias> <path>
+berth secret -key API_TOKEN <alias> '~/app/.env'   # sets API_TOKEN=… in place
+berth secret -append <alias> <path>                # a new last line
+berth secret -sudo <alias> /etc/app/token          # written as root
+```
+
+Flags go before the alias. A card opens for the user, and what they enter
+goes to the file without you seeing it. Run it with a timeout of at least
+five minutes and say that you are waiting on them. Exit 0: written. Exit
+1: they declined, so ask what they want instead of asking again. Do not
+read the file back afterwards: check it with `test -s <path>` or by
+restarting whatever uses it.
+
 ## Not covered
 
 `git` over ssh (push, pull, clone) is not berth's business and works as

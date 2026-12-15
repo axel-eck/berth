@@ -690,6 +690,10 @@ func ConfirmCommand(who, alias, env, out, command string) string {
 	return spawnPrefix() + "confirm " + shqAll([]string{"-who", who, "-alias", alias, "-env", env, "-out", out, "--", command})
 }
 
+// SecretCommand is the shell line for a pane that shows `berth secret`'s
+// card with args.
+func SecretCommand(args []string) string { return spawnPrefix() + "secret " + shqAll(args) }
+
 // spawnPrefix is berth itself with the launching shell's environment, up
 // to where the subcommand goes.
 func spawnPrefix() string {
