@@ -79,8 +79,11 @@ and berth edits it in place without touching a byte it does not understand.
   form; only the lines you changed are rewritten, with the stanza's own
   indentation. Comments, blank lines, `Match` blocks and directives berth
   does not know about survive byte for byte.
-- **Helps with Ghostty.** One key installs `xterm-ghostty` terminfo on a host
-  and offers to drop the `SetEnv TERM=xterm-256color` workaround.
+- **Helps with Ghostty.** A terminal that names itself (`xterm-ghostty`,
+  `xterm-kitty`) is announced to hosts as `xterm-256color`, so `nano` and
+  `top` work on a box that has never heard of it. One key installs the
+  `xterm-ghostty` terminfo on a host, for `sudo` too where it can, and
+  writes the `SetEnv TERM=xterm-ghostty` that turns the real name back on.
 
 ## Install
 
@@ -179,7 +182,7 @@ without it (`enter` on the waiting card) is left alone.
 ### Editing
 
 The form has alias, hostname, user, port, jump host, an auth preset, key
-file, a TERM override and tags. Presets are plain directives:
+file, a TERM line and tags. Presets are plain directives:
 
 | preset | writes |
 |---|---|

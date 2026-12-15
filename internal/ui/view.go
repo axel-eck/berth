@@ -81,13 +81,6 @@ func (m Model) render() string {
 			"",
 			m.st.accent.Render("y") + " delete    " + m.st.accent.Render("n") + " keep",
 		}))
-	case modeConfirmTerm:
-		out = m.overlay(out, m.modal("xterm-ghostty installed on "+m.pending.Alias, []string{
-			"drop its SetEnv TERM=" + m.pending.termOverride() + " override?",
-			"Ghostty's own terminfo now works there.",
-			"",
-			m.st.accent.Render("y") + " drop it    " + m.st.accent.Render("n") + " keep",
-		}))
 	case modeHelp:
 		out = m.overlay(out, m.modal("keys", helpLines(m.st, m.slosh != nil, tilde(m.path))))
 	}
@@ -328,7 +321,7 @@ func (m Model) detailLines(w int) (string, []string) {
 			lines = append(lines, label(l)+f)
 		}
 		if t := h.termOverride(); t != "" {
-			lines = append(lines, label("term")+t+m.st.muted.Render("  override · i installs xterm-ghostty there"))
+			lines = append(lines, label("term")+t+m.st.muted.Render(termNote(t)))
 		}
 		lines = append(lines, label("reach")+m.reachText(h))
 		if p, up := m.sockets[h.Alias]; up {
@@ -575,4 +568,12 @@ func tilde(p string) string {
 		return "~" + strings.TrimPrefix(p, home)
 	}
 	return filepath.Clean(p)
+}
+
+// termNote says what a stanza's TERM line is there for.
+func termNote(term string) string {
+	if term == ghosttyTerm {
+		return "  its terminfo is installed there"
+	}
+	return "  override · i installs " + ghosttyTerm + " there"
 }
