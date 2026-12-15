@@ -141,7 +141,7 @@ func Start(alias string, cols, rows int, opts Options) (*Session, error) {
 	args := append([]string{"-v", "-E", logFile.Name()}, Args()...)
 	args = append(args, opts.Args...)
 	cmd := exec.Command(SSH, append(args, "--", alias)...)
-	cmd.Env = os.Environ()
+	cmd.Env = withTerm(os.Environ(), remoteTerm(os.Getenv("TERM"), configSetsTerm(alias)))
 	ws := &pty.Winsize{Cols: uint16(max(cols, 20)), Rows: uint16(max(rows, 5))}
 	ptmx, err := pty.StartWithSize(cmd, ws)
 	if err != nil {
@@ -162,6 +162,62 @@ func Start(alias string, cols, rows int, opts Options) (*Session, error) {
 	go s.readPty()
 	go s.tailLog()
 	return s, nil
+}
+
+// FallbackTerm is what a host is told when this terminal's own TERM is one
+// it is unlikely to have a terminfo entry for.
+const FallbackTerm = "xterm-256color"
+
+// commonTerm matches the TERM values nearly every host knows.
+var commonTerm = regexp.MustCompile(`^(xterm(-(256|16|88)?color)?|screen([.-].*)?|tmux(-.*)?|rxvt(-.*)?|vt\d+.*|linux|ansi|dumb)$`)
+
+// remoteTerm is the TERM to start ssh with, "" to leave it alone. A
+// terminal that names itself (xterm-ghostty, xterm-kitty, alacritty) is
+// announced as FallbackTerm unless the config sets TERM for the host: a
+// remote without that entry cannot run nano, less or top at all, while one
+// that has it loses little. `i` in the host list installs the entry and
+// writes the SetEnv that turns the real name back on.
+func remoteTerm(local string, configured bool) string {
+	if configured || local == "" || commonTerm.MatchString(local) {
+		return ""
+	}
+	return FallbackTerm
+}
+
+// configSetsTerm asks ssh whether the config already sends a TERM to alias
+// (SetEnv TERM=..., in its stanza or a wildcard one).
+func configSetsTerm(alias string) bool {
+	out, err := exec.Command(SSH, append(Args(), "-G", "--", alias)...).Output()
+	return err == nil && setsTerm(string(out))
+}
+
+func setsTerm(sshG string) bool {
+	for _, line := range strings.Split(sshG, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 || !strings.EqualFold(f[0], "setenv") {
+			continue
+		}
+		for _, tok := range f[1:] {
+			if strings.HasPrefix(tok, "TERM=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// withTerm returns env with TERM replaced, or env itself when term is "".
+func withTerm(env []string, term string) []string {
+	if term == "" {
+		return env
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, e := range env {
+		if !strings.HasPrefix(e, "TERM=") {
+			out = append(out, e)
+		}
+	}
+	return append(out, "TERM="+term)
 }
 
 // Answer types a reply to the current prompt.

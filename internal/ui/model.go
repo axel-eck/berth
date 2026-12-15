@@ -29,7 +29,6 @@ const (
 	modeList
 	modeForm
 	modeConfirmDelete
-	modeConfirmTerm
 	modeHelp
 	modeConnect
 	modeSocket // asking where to put a control socket
@@ -263,11 +262,25 @@ func openCmd(sl *slosh.Client, how, alias string) tea.Cmd {
 	}
 }
 
-// terminfoCmd ships the local xterm-ghostty entry to the host, the fix for
-// "SetEnv TERM=xterm-256color" workarounds.
+// ghosttyTerm is the entry `i` installs, and the TERM a stanza then asks for.
+const ghosttyTerm = "xterm-ghostty"
+
+// terminfoInstall runs on the host with the entry on stdin. It compiles it
+// for the user, then system-wide when root or a passwordless sudo allows:
+// a program run through sudo looks in root's terminfo, not the user's.
+const terminfoInstall = `t=$(mktemp) && cat >"$t" && tic -x "$t" && {
+d=/usr/share/terminfo; [ -d /etc/terminfo ] && d=/etc/terminfo
+if [ "$(id -u)" = 0 ]; then tic -x -o "$d" "$t"
+elif sudo -n true 2>/dev/null; then sudo -n tic -x -o "$d" "$t"
+else echo "berth: no passwordless sudo: installed for this user only, programs run through sudo will not find it" >&2; false
+fi || echo "berth: not installed system-wide" >&2; }
+s=$?; rm -f "$t"; exit $s`
+
+// terminfoCmd ships the local xterm-ghostty entry to the host, so its
+// stanza can ask for the real TERM instead of the xterm-256color fallback.
 func terminfoCmd(alias string) tea.Cmd {
 	script := "set -e; printf '\\033[2mberth: installing xterm-ghostty terminfo on %s\\033[0m\\n' " + shq(alias) +
-		"; infocmp -x xterm-ghostty | " + shq(session.SSH) + " " + shqAll(session.Args()) + "-o LogLevel=ERROR -- " + shq(alias) + " 'tic -x -'"
+		"; infocmp -x " + ghosttyTerm + " | " + shq(session.SSH) + " " + shqAll(session.Args()) + "-o LogLevel=ERROR -- " + shq(alias) + " " + shq("sh -c "+shq(terminfoInstall))
 	c := exec.Command("sh", "-c", script)
 	return tea.ExecProcess(c, func(err error) tea.Msg { return terminfoMsg{alias, err} })
 }
@@ -445,12 +458,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.say("terminfo push failed: "+shortErr(msg.err), true)
 		}
-		if h := m.byAlias(msg.alias); h != nil && h.termOverride() != "" && !h.ReadOnly {
-			m.pending = h
-			m.mode = modeConfirmTerm
-			return m, nil
+		// The stanza asks for the entry by name from now on: without that
+		// line a session falls back to xterm-256color (session.remoteTerm).
+		h := m.byAlias(msg.alias)
+		switch {
+		case h == nil || h.termOverride() == ghosttyTerm:
+			return m, m.say(ghosttyTerm+" installed on "+msg.alias, false)
+		case h.ReadOnly:
+			return m, m.say(ghosttyTerm+" installed on "+msg.alias+": add SetEnv TERM="+ghosttyTerm+" to its stanza to use it", false)
 		}
-		return m, m.say("xterm-ghostty installed on "+msg.alias, false)
+		setTermOverride(h.Block, ghosttyTerm)
+		m.saving = true
+		return m, saveCmd(h.Block.File, ghosttyTerm+" installed on "+h.Alias+", its stanza now asks for it")
 	case editorMsg:
 		if msg.err != nil {
 			return m, m.say("editor: "+shortErr(msg.err), true)
@@ -641,16 +660,6 @@ func (m Model) onKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.pending = nil
 		return m, nil
-	case modeConfirmTerm:
-		m.mode = modeList
-		h := m.pending
-		m.pending = nil
-		if key == "y" || key == "enter" {
-			setTermOverride(h.Block, "")
-			m.saving = true
-			return m, saveCmd(h.Block.File, "dropped TERM override on "+h.Alias)
-		}
-		return m, m.say("xterm-ghostty installed on "+h.Alias, false)
 	case modeForm:
 		save, cancel, cmd := m.form.update(k)
 		if cancel {

@@ -79,8 +79,11 @@ and berth edits it in place without touching a byte it does not understand.
   form; only the lines you changed are rewritten, with the stanza's own
   indentation. Comments, blank lines, `Match` blocks and directives berth
   does not know about survive byte for byte.
-- **Helps with Ghostty.** One key installs `xterm-ghostty` terminfo on a host
-  and offers to drop the `SetEnv TERM=xterm-256color` workaround.
+- **Helps with Ghostty.** A terminal that names itself (`xterm-ghostty`,
+  `xterm-kitty`) is announced to hosts as `xterm-256color`, so `nano` and
+  `top` work on a box that has never heard of it. One key installs the
+  `xterm-ghostty` terminfo on a host, for `sudo` too where it can, and
+  writes the `SetEnv TERM=xterm-ghostty` that turns the real name back on.
 
 ## Install
 
@@ -110,6 +113,7 @@ berth ls                 # aliases, one per line, for scripts and fzf
 berth ls -l              # alias, environment, tags, socket-up or no-socket
 berth master <alias>     # open a control master through the connection screen, then exit
 berth exec <alias> -- <command>   # one command over the control master, no terminal needed
+berth secret <alias> <path>       # type a value on a card, it lands in that file on the host
 berth -config FILE       # another ssh_config, used for listing and connecting (-F)
 ```
 
@@ -179,7 +183,7 @@ without it (`enter` on the waiting card) is left alone.
 ### Editing
 
 The form has alias, hostname, user, port, jump host, an auth preset, key
-file, a TERM override and tags. Presets are plain directives:
+file, a TERM line and tags. Presets are plain directives:
 
 | preset | writes |
 |---|---|
@@ -236,6 +240,30 @@ A master opened by `berth master` leaves a small `berth guard` process
 behind, which does what the host list does while it is open: the key
 going away closes the socket. A master opened with `M` is only watched
 while that berth is running.
+
+### Secrets an agent must not see: `berth secret`
+
+`berth secret <alias> <path>` is for the moment an agent needs a token in
+a file on a host and should not be the one to carry it. It floats a card
+in the slosh tab you are looking at: who asks, which host and environment,
+which file and what happens to it. What you type or paste is drawn as
+dots, goes from that card to the host over the control master, and is
+never on the caller's stdout, in a local file or on a command line. The
+caller only learns `written`, `declined` (exit 1) or why it failed (255).
+
+```sh
+berth secret web-1 /etc/app/token                 # the value becomes the file
+berth secret -key API_TOKEN web-1 '~/app/.env'    # sets API_TOKEN=… in place, the other lines untouched
+berth secret -append web-1 '~/.pgpass'            # a new last line
+berth secret -sudo -note 'the deploy key from 1Password' web-1 /root/.ssh/id_deploy
+```
+
+A new file is created `0600`; an existing one keeps its mode. A pasted
+value may span lines (a PEM key), except with `-key`. Run from a terminal,
+the card is drawn right there, which is also how it works outside slosh.
+The card waits five minutes. Nothing stops the caller from reading the
+file afterwards with `berth exec`: the point is that the value does not
+have to pass through a transcript to get there.
 
 ### Claude Code
 

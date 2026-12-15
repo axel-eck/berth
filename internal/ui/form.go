@@ -120,7 +120,7 @@ func newForm(h *Host, pal Palette) *form {
 		text("jump", "bastion alias, blank for direct", jump, "ProxyJump"),
 		sel("auth", authOptions, auth, "←/→ to change. inherit keeps the Host * defaults"),
 		text("key file", "~/.ssh/id_ed25519_sk (YubiKey picks it for you)", keyFile, "IdentityFile"),
-		sel("TERM", termOptions, termOpt, "SetEnv TERM=… for hosts without xterm-ghostty terminfo"),
+		sel("TERM", termOptions, termOpt, "SetEnv TERM=…; inherit sends xterm-256color when this terminal's own TERM is an uncommon one"),
 		text("tags", "homelab, prod", tags, "kept as a `# tags:` comment in the stanza"),
 		sel("env", envOptions, env, "prod is marked red everywhere, during the session too; a prod/staging/dev tag does the same"),
 	}}

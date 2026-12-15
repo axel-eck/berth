@@ -546,3 +546,35 @@ func TestDirectStartKnowsTheHostBeforeItLaunches(t *testing.T) {
 		t.Fatal("the test means to launch with the host known but not yet resolved")
 	}
 }
+
+func TestSecretCardNeverDrawsTheValue(t *testing.T) {
+	var m tea.Model = NewSecret(DefaultPalette(true), "Claude", "pve", "prod", "~/app/.env", "sets the line TOKEN=… in that file", "the \x1b[31mjoin\x1b[0m token", true)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 18})
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	if v, _ := m.(Secret).Value(); v != "" {
+		t.Error("keys typed before the card is armed are not part of the secret")
+	}
+	m, _ = m.Update(confirmArmedMsg{})
+	m, _ = m.Update(tea.PasteMsg{Content: "two\nlines\n"})
+	if v, _ := m.(Secret).Value(); v != "" {
+		t.Error("a one-line secret refuses a multi-line paste")
+	}
+	m, _ = m.Update(tea.PasteMsg{Content: "hunter2\r\n"})
+	m, _ = m.Update(tea.KeyPressMsg{Code: 'Z', Text: "Z"})
+	out := ansi.Strip(m.(Secret).render())
+	if strings.Contains(out, "hunter2") || strings.Contains(out, "Z") && strings.Contains(out, "hunter") {
+		t.Errorf("the value is on screen:\n%s", out)
+	}
+	for _, want := range []string{"Claude", "pve", "prod", "~/app/.env", "TOKEN=…", "join token", "8 characters"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("card lacks %q:\n%s", want, out)
+		}
+	}
+	if _, sent := m.(Secret).Value(); sent {
+		t.Error("nothing is sent before enter")
+	}
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if v, sent := m.(Secret).Value(); !sent || v != "hunter2Z" {
+		t.Errorf("enter sends the value, got %q sent=%v", v, sent)
+	}
+}

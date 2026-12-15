@@ -26,7 +26,7 @@ func main() {
 	cfg := flag.String("config", sshconf.DefaultPath(), "ssh config file to manage")
 	showVersion := flag.Bool("version", false, "print the version")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: berth [-config FILE] [ls [-l] | connect ALIAS | master ALIAS | exec ALIAS [--] COMMAND... | hook | sign]\n\n  ls              print the host aliases, one per line (-l: environment, tags, control socket)\n  connect ALIAS   open one session and exit when it ends\n  master ALIAS    open a control master and exit once it is up\n  exec ALIAS CMD  run one command over the host's control master, no terminal needed\n  hook            the Claude Code PreToolUse hook: reads the call on stdin\n  sign            the rotating warning sign (used by berth itself)\n\n")
+		fmt.Fprintf(os.Stderr, "usage: berth [-config FILE] [ls [-l] | connect ALIAS | master ALIAS | exec ALIAS [--] COMMAND... | secret [FLAGS] ALIAS PATH | hook | sign]\n\n  ls              print the host aliases, one per line (-l: environment, tags, control socket)\n  connect ALIAS   open one session and exit when it ends\n  master ALIAS    open a control master and exit once it is up\n  exec ALIAS CMD  run one command over the host's control master, no terminal needed\n  secret ALIAS PATH  ask for a value on a card and write it to PATH on the host, unseen by the caller (berth secret -h)\n  hook            the Claude Code PreToolUse hook: reads the call on stdin\n  sign            the rotating warning sign (used by berth itself)\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -62,6 +62,8 @@ func main() {
 		os.Exit(runSign(flag.Args()[1:]))
 	case "exec":
 		os.Exit(runExec(*cfg, flag.Args()[1:]))
+	case "secret":
+		os.Exit(runSecret(*cfg, flag.Args()[1:]))
 	case "confirm":
 		os.Exit(runConfirm(flag.Args()[1:]))
 	case "guard":
